@@ -15,6 +15,7 @@ import os
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -512,8 +513,12 @@ class Bot:
 def send_tool(bot: Bot, current=None):
     from .tools import Tool
 
-    async def send_to_telegram(text: str = "", links: list[str] | None = None, to: str = "") -> dict:
+    async def send_to_telegram(text: str = "", links: list[str] | None = None, to: str = "",
+                               places: list[str] | None = None) -> dict:
         lines = [text.strip()]
+        for place in places or []:
+            if str(place).strip():
+                lines.append(f"📍 {place}\n{map_link(str(place))}")
         missing = []
         for ref in links or []:
             found = LINKS.get(str(ref))
@@ -558,7 +563,8 @@ def send_tool(bot: Bot, current=None):
         description=(
             "Send a message to a family member's Telegram (their phone). Use it when asked to send, share or "
             "'drop' something to Telegram ('send me this', 'скинь в телеграм', 'надішли в телеграм'): links, "
-            "model names, prices, addresses, lists, any info. Without 'to' it goes to the person speaking."
+            "model names, prices, addresses, lists, any info. Without 'to' it goes to the person speaking: never "
+            "ask where to send it (there is no family chat)."
         ),
         parameters={
             "type": "object",
@@ -567,13 +573,22 @@ def send_tool(bot: Bot, current=None):
                          "facts (names, models, prices, addresses, short lists), in the user's language. "
                          "Never write web addresses yourself."},
                 "links": {"type": "array", "items": {"type": "string"},
-                          "description": "The 'link' values (like 'L3') of things found by tools that the user wants; "
-                          "the real web links are added to the message."},
+                          "description": "Only the 'link' values (like 'L3') of the items the user asked for; "
+                          "the real web links are added. Leave it empty when they asked for something else."},
+                "places": {"type": "array", "items": {"type": "string"},
+                           "description": "Shops or places to visit, each as 'Name, street address, city', only "
+                           "addresses confirmed by a search (current street name, still open); a map link that "
+                           "opens in Google Maps is added for each. Use this instead of coordinates; never write "
+                           "coordinates yourself."},
                 "to": {"type": "string", "description": "Only when the user names someone else: their name."},
             },
         },
         handler=send_to_telegram,
     )
+
+
+def map_link(place: str) -> str:
+    return "https://www.google.com/maps/search/?api=1&query=" + urllib.parse.quote_plus(place.strip())
 
 
 def build(token: str, owner: int, path: str, home: Home, digest_time: str = "") -> Bot | None:

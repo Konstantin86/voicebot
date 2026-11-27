@@ -43,7 +43,8 @@ SILENT_LEVEL = 60
 NUDGE_SECONDS = 4  # it said it would check, but handed nothing to the backend for this long: remind it
 WAITING_WORDS = re.compile(
     r"\b(sec|second|moment|check|checking|look it up|let me see|one minute)\b|секунд|момент|провер|гляну|"
-    r"посмотр|уточн|перевір|подивл|хвилин|минутк", re.IGNORECASE)
+    r"посмотр|уточн|перевір|подивл|хвилин|минутк|найду|подбер|пришлю|скину|знайду|підбер|надішлю|"
+    r"\b(i'?ll (find|send|look))\b", re.IGNORECASE)
 NUDGE = ("You told the user you are checking, but nothing is running: no tool or search was used. "
          "Delegate the user's request now and ask the backend to use its tools. "
          "Never say you are checking unless a task is running.")  # average loudness of a PCM16 piece below which it counts as silence
@@ -74,8 +75,14 @@ How this conversation works:
 BACKEND_NOTES = """
 You are the backend of the voice assistant described above. A live voice model talks to the family and hands
 you tasks. Use the tools to do them: for anything current (cinema, events, news, prices, schedules, weather)
-call the tool first. Never answer with only a promise to check, and ask a question back only when no tool can
-help. Your text answer is spoken by the voice model: one or two short sentences in the user's language with the
+call the tool first. Nothing runs after your answer: there is no "later" and no background work, so never
+promise to find, check or send something later. Do the whole task now with the tools (search, then
+send_to_telegram if asked), choosing sensible defaults instead of asking. Ask a question back only when no
+tool can help.
+Addresses: before you say or send any address, check it with web_search (the shop or place itself, its current
+street name, and that it is still open). Ukrainian street names changed after 2022: when sources differ, use the
+current name and add the old one in brackets. Leave out places you could not confirm, or mark them "not
+checked". Never guess an address, a house number or coordinates. Your text answer is spoken by the voice model: one or two short sentences in the user's language with the
 result, no lists, no links, no markdown. If someone said goodbye, call end_session.
 """
 
@@ -409,8 +416,8 @@ class GptLiveBrain:
                 state.backend_done, state.backend_busy = time.monotonic(), False
                 text = backend_text(response) or "".join(state.backend_parts).strip()
                 state.backend_parts = []
-                if text:
-                    state.last_answer = state.backend_done
+                if text and not (not state.after_tools and WAITING_WORDS.search(text)):
+                    state.last_answer = state.backend_done  # a promise to do it later is not an answer
                 log.info("gpt-live backend answered %.1f s after %s: %s", state.backend_done - state.backend_step,
                          "the tool results" if state.after_tools else "the delegation (no tool used)",
                          text[:300] or "(no text)")

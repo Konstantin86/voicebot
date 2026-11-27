@@ -2185,3 +2185,35 @@ def test_gptlive_no_reminder_when_the_backend_answered_without_tools():
 
     asyncio.run(main())
     assert sent == []
+
+
+def test_gptlive_backend_promise_is_not_an_answer():
+    import asyncio
+
+    from voicebot.brains import gptlive
+    from voicebot.brains.base import SessionIO
+
+    s = SessionIO(mic=None, speaker=None, instructions="", tools=None, stop=None, model="gpt-live-1", voice="m")
+    brain = gptlive.GptLiveBrain(None, None, "gpt-live-1", "https://x.openai.azure.com", "k", "gpt-5-mini")
+    state = gptlive._State(s)
+
+    async def answer(text):
+        await brain._on_backend(state, "d", {"type": "response.output_text.done", "text": text})
+        await brain._on_backend(state, "d", {"type": "response.completed", "response": {}})
+
+    asyncio.run(answer("Понял, сейчас подберу варианты и пришлю в телеграм."))
+    assert state.last_answer == 0.0
+    asyncio.run(answer("34 251."))
+    assert state.last_answer > 0
+
+
+def test_send_to_telegram_adds_map_links_for_places(tmp_path):
+    from voicebot import telegram
+
+    bot, sent, _, asyncio, _ = _telegram_bot(tmp_path)
+    tool = telegram.send_tool(bot, None)
+    result = asyncio.run(tool.handler(text="Магазины:", places=["Comfy, пр. Науки 43, Харьков"]))
+    assert result["status"] == "sent"
+    text = sent[-1][1]["text"]
+    assert "📍 Comfy, пр. Науки 43, Харьков" in text
+    assert "https://www.google.com/maps/search/?api=1&query=Comfy%2C+" in text
